@@ -1,0 +1,91 @@
+# ═══════════════════════════════════════════════════════════════
+#  WildSight Configuration
+#  RF-DETR Pre-Fire Smoke Detection + Sentinel-2 Integration
+# ═══════════════════════════════════════════════════════════════
+
+project:
+  name: "WildSight"
+  version: "1.0.0"
+  description: "Pre-fire smoke detection with RF-DETR + satellite intelligence"
+
+# ── Model ──────────────────────────────────────────────────────
+model:
+  variant: "base"               # "base" (60mAP) or "large" (63mAP, slower)
+  num_classes: 3
+  class_names:
+    0: "smoke_thin"
+    1: "smoke_dense"
+    2: "flame"
+  pretrain: "DINOv2"            # backbone pretraining
+  weights: "weights/wildsight_rfdetr.pt"
+
+# ── Data ───────────────────────────────────────────────────────
+data:
+  dataset_dir: "data/wildsight_merged/"   # COCO format with /train /valid /test
+  image_size: 640
+  augmentation:
+    horizontal_flip: true
+    vertical_flip: false
+    rotate_deg: 15
+    brightness_delta: 0.3
+    contrast_delta: 0.3
+    haze_simulation: true       # Smoke-specific: simulate haze over image
+    mosaic: true
+
+# ── Training ───────────────────────────────────────────────────
+training:
+  epochs: 50
+  batch_size: 16
+  lr: 1.0e-4
+  lr_backbone: 1.0e-5           # Lower LR for DINOv2 backbone
+  weight_decay: 1.0e-4
+  warmup_epochs: 3
+  output_dir: "checkpoints/"
+  save_best_metric: "map50"
+  early_stopping_patience: 10
+
+# ── Inference ──────────────────────────────────────────────────
+inference:
+  conf_threshold: 0.35
+  iou_threshold: 0.45
+  max_det: 100
+  device: "auto"                # "cuda", "cpu", or "auto"
+
+# ── Spread Estimator ───────────────────────────────────────────
+spread_estimator:
+  window_frames: 30
+  min_detections: 5
+  fps: 25.0
+  px_per_km: null               # Set if camera calibration is known
+
+# ── Satellite ──────────────────────────────────────────────────
+satellite:
+  provider: "sentinel2"         # "sentinel2" or "skysat"
+  sentinel2:
+    collection: "SENTINEL-2"
+    product_type: "L2A"         # Atmospherically corrected
+    resolution_m: 10
+    max_cloud_pct: 20.0
+    bands: ["B02", "B03", "B04", "B08", "B11"]
+  output_dir: "data/satellite/"
+
+# ── Alert Thresholds ───────────────────────────────────────────
+alerts:
+  monitor_threshold: 2.0        # Density score ≥ 2 → monitor
+  alert_threshold: 5.0          # Density score ≥ 5 → alert
+  emergency_threshold: 8.0      # Density score ≥ 8 → emergency dispatch
+
+# ── Dashboard ──────────────────────────────────────────────────
+dashboard:
+  port: 7860
+  share: false
+  title: "🔥 WildSight — Pre-Fire Detection Dashboard"
+
+# ── Logging ────────────────────────────────────────────────────
+logging:
+  level: "INFO"
+  save_dir: "logs/"
+  wandb:
+    enabled: false
+    project: "WildSight"
+    entity: null
